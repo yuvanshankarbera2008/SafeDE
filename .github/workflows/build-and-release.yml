@@ -149,11 +149,11 @@ jobs:
           > Bluetooth transfer remains intentionally disabled until verified on real Bluetooth hardware.
           EOF
           sed -i 's/^          //' release-notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE.exe --clobber
-            gh release edit "$TAG" --title "SafeDE v1.0.0 (Mobile APK + PC EXE)" --notes-file release-notes.md
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE.exe --clobber
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --title "SafeDE v1.0.0 (Mobile APK + PC EXE)" --notes-file release-notes.md
           else
-            gh release create "$TAG" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE.exe \
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE.exe \
               --title "SafeDE v1.0.0 (Mobile APK + PC EXE)" \
               --notes-file release-notes.md \
               --latest

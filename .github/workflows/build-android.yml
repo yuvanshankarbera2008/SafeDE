@@ -1,11 +1,6 @@
 name: Build SafeDE Android APK
 
 on:
-  push:
-    branches: ["main"]
-    paths:
-      - "android-app/**"
-      - ".github/workflows/build-android.yml"
   workflow_dispatch:
 
 jobs:

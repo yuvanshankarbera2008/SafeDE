@@ -1,0 +1,157 @@
+name: Build & Release SafeDE (Mobile APK + PC EXE)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "android-app/**"
+      - "pc-app/**"
+      - ".github/workflows/build-and-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+          validate-wrappers: false
+
+      - name: Run Android unit tests
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Build SafeDE debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Stage APK for release
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK" ]; then
+            echo "::error::APK was not generated at $APK"
+            exit 1
+          fi
+          mkdir -p ../release-assets
+          cp "$APK" ../release-assets/SafeDE-mobile-debug.apk
+          ls -lh ../release-assets/SafeDE-mobile-debug.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SafeDE-debug-apk
+          path: release-assets/SafeDE-mobile-debug.apk
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows PC App (SafeDE.exe)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc-app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pc-app/requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run PC automated tests
+        run: python -m pytest tests -v
+
+      - name: Build SafeDE.exe with PyInstaller
+        run: python -m PyInstaller --clean --noconfirm safede_pc.spec
+
+      - name: Package SafeDE PC zip
+        shell: pwsh
+        run: |
+          $exe = "dist\SafeDE\SafeDE.exe"
+          if (-not (Test-Path $exe)) {
+            Write-Error "SafeDE.exe was not generated at $exe"
+            exit 1
+          }
+          New-Item -ItemType Directory -Force -Path "..\release-assets" | Out-Null
+          Compress-Archive -Path "dist\SafeDE\*" -DestinationPath "..\release-assets\SafeDE-PC-Windows.zip" -Force
+          Get-Item "..\release-assets\SafeDE-PC-Windows.zip" | Select-Object Name, Length
+
+      - name: Upload Windows PC artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SafeDE-PC-Windows
+          path: release-assets/SafeDE-PC-Windows.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-android, build-windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: SafeDE-debug-apk
+          path: release-assets
+
+      - name: Download Windows PC zip
+        uses: actions/download-artifact@v4
+        with:
+          name: SafeDE-PC-Windows
+          path: release-assets
+
+      - name: Verify release assets
+        run: ls -lh release-assets
+
+      - name: Create or update GitHub Release v1.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.0"
+          cat > release-notes.md <<'EOF'
+          ## SafeDE v1.0.0 — Transfer. Receive. Delete Safely.
+
+          ### Downloads
+          - **Android App (Mobile):** `SafeDE-mobile-debug.apk` — Install on Android 8.0+ (enable *Install unknown apps* if prompted).
+          - **Windows App (PC Interface):** `SafeDE-PC-Windows.zip` — Extract the zip and double-click `SafeDE.exe` (no Python required).
+
+          > Both the Android unit tests and Windows PC pytest suite ran automatically in CI before packaging.
+          > Bluetooth transfer remains intentionally disabled until verified on real Bluetooth hardware.
+          EOF
+          sed -i 's/^          //' release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE-PC-Windows.zip --clobber
+            gh release edit "$TAG" --title "SafeDE v1.0.0 (Mobile APK + PC EXE)" --notes-file release-notes.md
+          else
+            gh release create "$TAG" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE-PC-Windows.zip \
+              --title "SafeDE v1.0.0 (Mobile APK + PC EXE)" \
+              --notes-file release-notes.md \
+              --latest
+          fi

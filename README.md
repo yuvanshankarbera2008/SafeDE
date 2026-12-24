@@ -12,7 +12,7 @@ SafeDE helps you free up space on an Android phone safely by copying photos, vid
 
 Pre-built binaries are automatically tested, packaged, and published to **[Releases](https://github.com/yuvanshankarbera2008/SafeDE/releases/latest)**:
 - **Android Mobile App:** `SafeDE-mobile-debug.apk` (Android 8.0+ / API 26+)
-- **Windows PC Interface:** `SafeDE-PC-Windows.zip` (extract and double-click `SafeDE.exe` — no Python needed)
+- **Windows PC Interface:** `SafeDE.exe` (standalone executable — double-click to run, no Python needed)
 
 ---
 

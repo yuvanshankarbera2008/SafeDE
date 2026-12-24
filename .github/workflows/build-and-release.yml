@@ -16,6 +16,7 @@ jobs:
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: android-app
@@ -63,6 +64,7 @@ jobs:
   build-windows:
     name: Build Windows PC App (SafeDE.exe)
     runs-on: windows-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: pc-app
@@ -80,32 +82,32 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          python -m pip install --upgrade pip --no-input
+          python -m pip install --prefer-binary --no-input -r requirements.txt
 
       - name: Run PC automated tests
         run: python -m pytest tests -v
 
-      - name: Build SafeDE.exe with PyInstaller
+      - name: Build standalone SafeDE.exe with PyInstaller
         run: python -m PyInstaller --clean --noconfirm safede_pc.spec
 
-      - name: Package SafeDE PC zip
+      - name: Stage standalone SafeDE.exe
         shell: pwsh
         run: |
-          $exe = "dist\SafeDE\SafeDE.exe"
+          $exe = "dist\SafeDE.exe"
           if (-not (Test-Path $exe)) {
             Write-Error "SafeDE.exe was not generated at $exe"
             exit 1
           }
           New-Item -ItemType Directory -Force -Path "..\release-assets" | Out-Null
-          Compress-Archive -Path "dist\SafeDE\*" -DestinationPath "..\release-assets\SafeDE-PC-Windows.zip" -Force
-          Get-Item "..\release-assets\SafeDE-PC-Windows.zip" | Select-Object Name, Length
+          Copy-Item $exe "..\release-assets\SafeDE.exe" -Force
+          Get-Item "..\release-assets\SafeDE.exe" | Select-Object Name, Length
 
-      - name: Upload Windows PC artifact
+      - name: Upload Windows SafeDE.exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SafeDE-PC-Windows
-          path: release-assets/SafeDE-PC-Windows.zip
+          name: SafeDE-PC-exe
+          path: release-assets/SafeDE.exe
           if-no-files-found: error
 
   publish-release:
@@ -113,6 +115,7 @@ jobs:
     needs: [build-android, build-windows]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Download Android APK
@@ -121,10 +124,10 @@ jobs:
           name: SafeDE-debug-apk
           path: release-assets
 
-      - name: Download Windows PC zip
+      - name: Download Windows SafeDE.exe
         uses: actions/download-artifact@v4
         with:
-          name: SafeDE-PC-Windows
+          name: SafeDE-PC-exe
           path: release-assets
 
       - name: Verify release assets
@@ -138,19 +141,19 @@ jobs:
           cat > release-notes.md <<'EOF'
           ## SafeDE v1.0.0 — Transfer. Receive. Delete Safely.
 
-          ### Downloads
+          ### Direct Downloads
           - **Android App (Mobile):** `SafeDE-mobile-debug.apk` — Install on Android 8.0+ (enable *Install unknown apps* if prompted).
-          - **Windows App (PC Interface):** `SafeDE-PC-Windows.zip` — Extract the zip and double-click `SafeDE.exe` (no Python required).
+          - **Windows App (PC Interface):** `SafeDE.exe` — Standalone executable. Just double-click `SafeDE.exe` (no unzipping or Python required).
 
-          > Both the Android unit tests and Windows PC pytest suite ran automatically in CI before packaging.
+          > Both the Android unit tests and Windows PC pytest suite passed automatically in CI before packaging.
           > Bluetooth transfer remains intentionally disabled until verified on real Bluetooth hardware.
           EOF
           sed -i 's/^          //' release-notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE-PC-Windows.zip --clobber
+            gh release upload "$TAG" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE.exe --clobber
             gh release edit "$TAG" --title "SafeDE v1.0.0 (Mobile APK + PC EXE)" --notes-file release-notes.md
           else
-            gh release create "$TAG" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE-PC-Windows.zip \
+            gh release create "$TAG" release-assets/SafeDE-mobile-debug.apk release-assets/SafeDE.exe \
               --title "SafeDE v1.0.0 (Mobile APK + PC EXE)" \
               --notes-file release-notes.md \
               --latest

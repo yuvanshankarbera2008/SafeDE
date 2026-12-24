@@ -1,0 +1,36 @@
+# Python / Windows PC app
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+*.log
+
+# Local SafeDE runtime data & certificates (never commit secrets or DBs)
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key
+settings.json
+
+# Android / Gradle
+android-app/.gradle/
+android-app/local.properties
+android-app/app/build/
+android-app/.idea/
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
